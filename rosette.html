@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strain Rosette Analysis</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<nav><a href="index.html">Home</a><a class="" href="stress.html">Stress analysis</a><a class="on" href="rosette.html">Strain rosette</a></nav>
+<main>
+<section>
+  <h1>Strain rosette analysis</h1>
+  <p class="note">Plane stress, isotropic linear elasticity. Gauge angles are measured counter-clockwise from the x-axis. Tension positive. γxy is the engineering shear strain.</p>
+  <div class="box">
+    <h2>Inputs</h2>
+    <label>Rosette <select id="type"><option value="rect">Rectangular 0° / 45° / 90°</option><option value="delta">Delta 0° / 60° / 120°</option></select></label>
+    <label><span id="l1">ε0°</span> <input type="number" id="e1" value="800" step="any"></label>
+    <label><span id="l2">ε45°</span> <input type="number" id="e2" value="-100" step="any"></label>
+    <label><span id="l3">ε90°</span> <input type="number" id="e3" value="-900" step="any"></label>
+    <p class="note" style="margin:0">Strains in microstrain (µε = 10⁻⁶ m/m).</p>
+    <label>E (GPa) <input type="number" id="E" value="200" step="any" min="0"></label>
+    <label>ν <input type="number" id="nu" value="0.3" step="any"></label>
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+      <button id="p83">Load rect. example (steel)</button><button id="p84">Load delta example (aluminium)</button>
+    </div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:10px 0">
+    <label>Probe direction θ (deg) <input type="number" id="pa" value="30" step="any"></label>
+    <input type="range" id="par" min="0" max="180" step="0.5" value="30" aria-label="Probe direction">
+    <p class="note" id="pv" style="margin:4px 0 0"></p>
+    <p class="note" id="err" style="color:var(--x)"></p>
+  </div>
+  <div class="box"><h2>Results</h2><table id="res"></table></div>
+</section>
+<section>
+  <div class="plots">
+    <div class="box"><h2>Strain Mohr's circle</h2><svg id="mohr" viewBox="0 0 460 360" role="img" aria-label="Strain Mohr's circle"></svg>
+      <p class="note">Horizontal axis ε (µε), vertical axis γ/2 (µε) with positive downward, as on the stress page. Green points are the three gauge readings, which must lie on the circle. The orange point is the strain in the probe direction.</p></div>
+    <div class="box"><h2>Rosette and principal axes</h2><svg id="ros" viewBox="0 0 340 360" role="img" aria-label="Rosette layout"></svg>
+      <p class="note">Gauges are drawn at their angles. Dashed blue lines are the principal strain axes, ε1 in solid blue. The dotted orange line is the probe direction.</p></div>
+  </div>
+</section>
+</main>
+<div class="wide">
+<details class="box"><summary><b>Equations, assumptions and sign conventions</b></summary><ul>
+<li>Assumptions: plane stress at the surface (σz = 0), linear isotropic elasticity, small strains. Each gauge reads the average normal strain along its axis, and transverse sensitivity is neglected.</li>
+<li>Signs: tension and elongation are positive. Gauge angles are measured counter-clockwise from the x-axis. γxy is the engineering shear strain (twice the tensor shear strain). On the strain circle γ/2 is plotted downward, as on the stress page.</li>
+<li>Strain in any direction: εθ = εx cos²θ + εy sin²θ + γxy sinθ cosθ = (εx+εy)/2 + ((εx−εy)/2)cos2θ + (γxy/2)sin2θ.</li>
+<li>Rectangular rosette (0°, 45°, 90°): εx = ε0, εy = ε90, γxy = 2ε45 − ε0 − ε90.</li>
+<li>Delta rosette (0°, 60°, 120°): εx = ε0, εy = (2/3)(ε60 + ε120) − ε0/3, γxy = (2/√3)(ε60 − ε120).</li>
+<li>Principal strains: ε1,2 = (εx+εy)/2 ± ½√[(εx−εy)² + γxy²], with tan 2θp = γxy/(εx−εy). The in-plane maximum engineering shear strain is γmax = ε1 − ε2.</li>
+<li>Plane-stress Hooke's law: σ1 = E(ε1 + νε2)/(1−ν²), σ2 = E(ε2 + νε1)/(1−ν²), σx = E(εx + νεy)/(1−ν²), σy = E(εy + νεx)/(1−ν²), τxy = Gγxy with G = E/(2(1+ν)). The out-of-plane strain is εz = −ν(εx+εy)/(1−ν).</li>
+</ul></details>
+<h2 class="vh" id="validation">Validation against hand calculations</h2>
+<p class="note">Each case gives the inputs, the expected values worked out by hand, and what this page computes with the same code. Use "Load into calculator" to see a case in the plots.</p>
+<div class="vsum" id="vsum"></div><div id="vcases"></div>
+</div>
+<script src="js/core.js"></script>
+<script src="js/cases.js"></script>
+<script src="js/validation.js"></script>
+<script>if(typeof stress2D==='undefined'||typeof CASES==='undefined'||typeof renderValidation==='undefined'){document.body.insertAdjacentHTML('afterbegin','<div class="fatal">The files in the js folder did not load. Keep js/core.js, js/cases.js and js/validation.js in a folder named js next to this page, and open the site through a web server or GitHub Pages.</div>');}</script>
+<script>
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+const f = (v, d = 2) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d);
+const wrap = a => ((a + 180) % 360 + 360) % 360 - 180;
+const NS = 'http://www.w3.org/2000/svg';
+function el(p, tag, at, txt) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt !== undefined) e.textContent = txt; p.appendChild(e); return e; }
+
+function drawMohr(r, type, pa) {
+  const s = $('mohr'); s.innerHTML = '';
+  const W = 460, H = 360, pad = 50, y0 = 180;
+  const xmin = Math.min(r.eps2, 0), xmax = Math.max(r.eps1, 0);
+  let k = (W - 2 * pad) / ((xmax - xmin) || 1); if (r.R > 0) k = Math.min(k, 120 / r.R);
+  const X = v => pad + (v - xmin) * k + ((W - 2 * pad) - (xmax - xmin) * k) / 2, Y = v => y0 + v * k;
+  el(s, 'line', { x1: 15, y1: y0, x2: W - 15, y2: y0, stroke: 'var(--mute)' });
+  el(s, 'line', { x1: X(0), y1: 20, x2: X(0), y2: H - 25, stroke: 'var(--mute)' });
+  el(s, 'text', { x: W - 15, y: y0 - 6, 'text-anchor': 'end' }, 'ε (µε)');
+  el(s, 'text', { x: X(0) + 6, y: 28 }, 'γ/2 (µε), +ve down');
+  el(s, 'circle', { cx: X(r.avg), cy: y0, r: r.R * k, fill: 'none', stroke: 'var(--acc)', 'stroke-width': 1.8 });
+  el(s, 'line', { x1: X(r.ex), y1: Y(r.g / 2), x2: X(r.ey), y2: Y(-r.g / 2), stroke: 'var(--mute)', 'stroke-dasharray': '4 3' });
+  const pt = (a, b, c, lab, dx = 6, dy = -6) => { el(s, 'circle', { cx: X(a), cy: Y(b), r: 4, fill: c }); if (lab) el(s, 'text', { x: X(a) + dx, y: Y(b) + dy }, lab); };
+  pt(r.avg, 0, 'var(--mute)', 'C', -4, 16);
+  pt(r.ex, r.g / 2, 'var(--x)', 'X(εx, γxy/2)'); pt(r.ey, -r.g / 2, 'var(--x)', 'Y(εy, −γxy/2)', 6, 14);
+  pt(r.eps1, 0, 'var(--p)', 'ε1', 4, -8); pt(r.eps2, 0, 'var(--p)', 'ε2', -22, -8);
+  pt(r.avg, -r.R, 'var(--s)', `γmax/2 = ${f(r.R)}`, 6, -6); pt(r.avg, r.R, 'var(--s)');
+  ANG[type].forEach((a, i) => { const q = strainAt(r, a); pt(q.e, q.gh, 'var(--cur)', `${'ABC'[i]} (${a}°)`, 6, q.gh > 0 ? 14 : -8); });
+  const qp = strainAt(r, pa); el(s, 'line', { x1: X(r.avg), y1: y0, x2: X(qp.e), y2: Y(qp.gh), stroke: 'var(--x)', 'stroke-width': 1.6 });
+  pt(qp.e, qp.gh, 'var(--x)', `ε(${f(pa, 1)}°)`, 6, qp.gh > 0 ? 14 : -8);
+  el(s, 'text', { x: 15, y: H - 8, class: 'm' }, `C = ${f(r.avg)},  R = ${f(r.R)} µε.  2θp = ${f(2 * r.thP1)}° (CCW from X to ε1)`);
+}
+function drawRos(r, type, pa) {
+  const s = $('ros'); s.innerHTML = '';
+  const cx = 150, cy = 190, L = 110;
+  const d = el(s, 'defs', {}), m = el(d, 'marker', { id: 'ar', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' }); el(m, 'path', { d: 'M0 0L10 5L0 10z', fill: 'var(--p)' });
+  el(s, 'line', { x1: cx, y1: cy, x2: cx + 175, y2: cy, stroke: 'var(--mute)' }); el(s, 'text', { x: cx + 178, y: cy + 4, class: 'm' }, 'x');
+  el(s, 'line', { x1: cx, y1: cy, x2: cx, y2: cy - 165, stroke: 'var(--mute)' }); el(s, 'text', { x: cx + 5, y: cy - 168, class: 'm' }, 'y');
+  const lineAt = (a, len, at) => { const t = -a * D2R; return el(s, 'line', Object.assign({ x1: cx - len * Math.cos(t) * (at.both ? 1 : 0), y1: cy - len * Math.sin(t) * (at.both ? 1 : 0), x2: cx + len * Math.cos(t), y2: cy + len * Math.sin(t) }, at.a)); };
+  ANG[type].forEach((a, i) => {
+    const t = -a * D2R, ux = Math.cos(t), uy = Math.sin(t);
+    const g = el(s, 'g', { transform: `translate(${cx + 85 * ux} ${cy + 85 * uy}) rotate(${-a})` });
+    el(g, 'rect', { x: -26, y: -7, width: 52, height: 14, fill: 'var(--panel)', stroke: 'var(--cur)', 'stroke-width': 1.6 });
+    el(s, 'text', { x: cx + 125 * ux + (a === 0 ? 0 : 0), y: cy + 125 * uy + (a === 0 ? 16 : 4), fill: 'var(--cur)' }, `${'ABC'[i]} ${a}°`);
+  });
+  lineAt(r.thP2, 120, { both: true, a: { stroke: 'var(--p)', 'stroke-dasharray': '5 4' } });
+  lineAt(r.thP1, 135, { both: true, a: { stroke: 'var(--p)', 'stroke-width': 2, 'marker-end': 'url(#ar)' } });
+  const t1 = -r.thP1 * D2R; el(s, 'text', { x: cx + 140 * Math.cos(t1) - 6, y: cy + 140 * Math.sin(t1) - 6, fill: 'var(--p)' }, 'ε1');
+  const t2 = -r.thP2 * D2R; el(s, 'text', { x: cx + 124 * Math.cos(t2) + 4, y: cy + 124 * Math.sin(t2) + 2, fill: 'var(--p)' }, 'ε2');
+  const tp = -pa * D2R; el(s, 'line', { x1: cx - 120 * Math.cos(tp), y1: cy - 120 * Math.sin(tp), x2: cx + 120 * Math.cos(tp), y2: cy + 120 * Math.sin(tp), stroke: 'var(--x)', 'stroke-width': 2, 'stroke-dasharray': '2 3' });
+  el(s, 'text', { x: cx + 128 * Math.cos(tp), y: cy + 128 * Math.sin(tp), fill: 'var(--x)' }, 'probe');
+  el(s, 'text', { x: 10, y: 350 }, `θp1 = ${f(wrap(r.thP1))}° from x to ε1 (CCW)`);
+}
+function update() {
+  const type = $('type').value, a = ANG[type];
+  ['l1', 'l2', 'l3'].forEach((id, i) => $(id).textContent = `ε${a[i]}°`);
+  const v = ['e1', 'e2', 'e3'].map(i => +$(i).value), E = +$('E').value, nu = +$('nu').value;
+  let msg = '';
+  if (v.some(Number.isNaN)) msg = 'Enter all three strains.'; else if (!(E > 0)) msg = 'E must be greater than 0.'; else if (!(nu > -1 && nu < 0.5)) msg = 'ν must be between −1 and 0.5 for an isotropic solid.';
+  $('err').textContent = msg; if (msg) return;
+  const r = rosette(type, v[0], v[1], v[2], E, nu);
+  const rows = [['εx', f(r.ex) + ' µε'], ['εy', f(r.ey) + ' µε'], ['γxy (engineering)', f(r.g) + ' µε'], ['γxy/2 (tensor)', f(r.g / 2) + ' µε'],
+    ['ε1', f(r.eps1) + ' µε'], ['ε2', f(r.eps2) + ' µε'], ['θp1 (x → ε1, CCW)', f(wrap(r.thP1)) + '°'], ['θp2 (x → ε2, CCW)', f(wrap(r.thP2)) + '°'], ['γmax in-plane', f(r.gmax) + ' µε'], ['εz (out of plane)', f(r.ez) + ' µε'],
+    ['σ1', f(r.s1) + ' MPa'], ['σ2', f(r.s2) + ' MPa'], ['τmax in-plane', f(r.tmax) + ' MPa'], ['σx', f(r.sx) + ' MPa'], ['σy', f(r.sy) + ' MPa'], ['τxy', f(r.txy) + ' MPa']];
+  $('res').innerHTML = rows.map(x => `<tr><td>${x[0]}</td><td>${x[1]}</td></tr>`).join('');
+  let pa = +$('pa').value; if (Number.isNaN(pa)) pa = 0; $('par').value = pa;
+  const qq = strainAt(r, pa); $('pv').textContent = `ε(${f(pa, 1)}°) = ${f(qq.e)} µε,  γ(${f(pa, 1)}°)/2 = ${f(qq.gh)} µε`;
+  drawMohr(r, type, pa); drawRos(r, type, pa);
+}
+const load = (t, a, b, c, E, n) => { $('type').value = t; $('e1').value = a; $('e2').value = b; $('e3').value = c; $('E').value = E; $('nu').value = n; update(); };
+$('p83').onclick = () => load('rect', 800, -100, -900, 200, 0.3);
+$('p84').onclick = () => load('delta', 800, 0, 400, 68, 0.33);
+['type', 'e1', 'e2', 'e3', 'E', 'nu', 'pa'].forEach(i => $(i).addEventListener('input', update));
+$('par').addEventListener('input', () => { $('pa').value = $('par').value; update(); });
+renderValidation('vcases', 'rosette', i => { load(i.type, i.e1, i.e2, i.e3, i.E, i.nu); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+update();
+</script>
+</body>
+</html>

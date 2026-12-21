@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2D Stress Analysis </title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<nav><a href="index.html">Home</a><a class="on" href="stress.html">Stress analysis</a><a class="" href="rosette.html">Strain rosette</a></nav>
+<main>
+<section>
+  <h1>2D stress analysis</h1>
+  <p class="note">Plane stress. Tension positive. τxy positive when it acts in +y on the +x face. θ is measured counter-clockwise from the x-axis.</p>
+  <div class="box">
+    <h2>Inputs</h2>
+    <label>Units <select id="unit"><option>MPa</option><option>N/mm²</option><option>kPa</option><option>ksi</option><option>psi</option></select></label>
+    <label>σx <input type="number" id="sx" value="80" step="any"></label>
+    <label>σy <input type="number" id="sy" value="-20" step="any"></label>
+    <label>τxy <input type="number" id="txy" value="30" step="any"></label>
+    <label>θ (deg) <input type="number" id="th" value="30" step="any"></label>
+    <input type="range" id="thr" min="-180" max="180" step="0.5" value="30" aria-label="Plane angle">
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+      <button id="play">Sweep θ</button><button id="bp">θ = principal</button><button id="bs">θ = max shear</button><button id="b0">θ = 0</button>
+    </div>
+    <p class="note" style="margin:8px 0 0">Tip: click or drag on the Mohr's circle to pick the plane.</p><label style="margin-top:10px"><span>Show τθ with lecturer's slide sign</span><input type="checkbox" id="lec"></label>
+  </div>
+  <div class="box"><h2>Results</h2><table id="res"></table></div>
+</section>
+<section>
+  <div class="plots">
+    <div class="box"><h2>Mohr's circle</h2><svg id="mohr" viewBox="0 0 460 360" role="img" aria-label="Mohr's circle"></svg>
+      <p class="note">Horizontal axis σ, vertical axis τ with positive τ downward, so the 2θ rotation on the circle has the same sense (counter-clockwise) as θ on the element.</p></div>
+    <div class="box"><h2>Stress element at θ</h2><svg id="elem" viewBox="0 0 340 360" role="img" aria-label="Rotated stress element"></svg>
+      <p class="note">Dashed grey axes are the original x–y. The square is rotated by θ and shows σθ, σθ+90° and τθ with their positive directions.</p></div>
+  </div>
+</section>
+</main>
+<div class="wide">
+<details class="box"><summary><b>Equations, assumptions and sign conventions</b></summary><ul>
+<li>Assumptions: plane stress, homogeneous isotropic material, small deformations. Tension is positive.</li>
+<li>Signs: τxy is positive when it acts in +y on the +x face. θ is measured counter-clockwise from the x-axis. On the Mohr's circle τ is plotted downward, so a 2θ turn on the circle is counter-clockwise, like θ on the element.</li>
+<li>Centre and radius: C = (σx+σy)/2 and R = √[((σx−σy)/2)² + τxy²].</li>
+<li>Principal stresses: σ1,2 = C ± R. tan 2θp = 2τxy/(σx−σy), where θp1 is the angle from x to the σ1 axis and θp2 = θp1 + 90°.</li>
+<li>Maximum in-plane shear: τmax = R, on planes at θs = θp1 − 45° and θp1 + 45°.</li>
+<li>Any plane: σθ = C + ((σx−σy)/2)cos2θ + τxy sin2θ, τθ = −((σx−σy)/2)sin2θ + τxy cos2θ, and σθ+90° = σx + σy − σθ.</li>
+<li>The lecturer's slide writes τθ with the opposite sign (shear taken positive clockwise on the plane). Tick the checkbox above to display that version.</li>
+</ul></details>
+<h2 class="vh" id="validation">Validation against hand calculations</h2>
+<p class="note">Each case gives the inputs, the expected values worked out by hand, and what this page computes with the same code. Use "Load into calculator" to see a case in the plots.</p>
+<div class="vsum" id="vsum"></div><div id="vcases"></div>
+</div>
+<script src="js/core.js"></script>
+<script src="js/cases.js"></script>
+<script src="js/validation.js"></script>
+<script>if(typeof stress2D==='undefined'||typeof CASES==='undefined'||typeof renderValidation==='undefined'){document.body.insertAdjacentHTML('afterbegin','<div class="fatal">The files in the js folder did not load. Keep js/core.js, js/cases.js and js/validation.js in a folder named js next to this page, and open the site through a web server or GitHub Pages.</div>');}</script>
+<script>
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+const f = (v, d = 2) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d);
+const wrap = a => { a = ((a + 180) % 360 + 360) % 360 - 180; return a; };
+const NS = 'http://www.w3.org/2000/svg';
+function el(p, tag, at, txt) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt !== undefined) e.textContent = txt; p.appendChild(e); return e; }
+function defs(s) { const d = el(s, 'defs', {}); for (const [id, c] of [['aR', 'var(--x)'], ['aP', 'var(--p)'], ['aS', 'var(--s)']]) { const m = el(d, 'marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' }); el(m, 'path', { d: 'M0 0L10 5L0 10z', fill: c }); } }
+
+function drawMohr(r, sx, sy, t, thDeg, u) {
+  const s = $('mohr'); s.innerHTML = ''; defs(s);
+  const W = 460, H = 360, pad = 50, y0 = 180;
+  const xmin = Math.min(r.s2, 0), xmax = Math.max(r.s1, 0);
+  let k = (W - 2 * pad) / ((xmax - xmin) || 1);
+  if (r.R > 0) k = Math.min(k, 120 / r.R);
+  const X = v => pad + (v - xmin) * k + ((W - 2 * pad) - (xmax - xmin) * k) / 2, Y = v => y0 + v * k;
+  // axes
+  el(s, 'line', { x1: 15, y1: y0, x2: W - 15, y2: y0, stroke: 'var(--mute)', 'stroke-width': 1 });
+  el(s, 'line', { x1: X(0), y1: 20, x2: X(0), y2: H - 20, stroke: 'var(--mute)', 'stroke-width': 1 });
+  el(s, 'text', { x: W - 15, y: y0 - 6, 'text-anchor': 'end' }, `σ (${u})`);
+  el(s, 'text', { x: X(0) + 6, y: 28 }, `τ (${u}), +ve down`);
+  el(s, 'circle', { cx: X(r.avg), cy: y0, r: r.R * k, fill: 'none', stroke: 'var(--acc)', 'stroke-width': 1.8 });
+  // reference points
+  const pt = (sg, ta, col, lab, dx = 6, dy = -6) => { el(s, 'circle', { cx: X(sg), cy: Y(ta), r: 4, fill: col }); el(s, 'text', { x: X(sg) + dx, y: Y(ta) + dy }, lab); };
+  el(s, 'line', { x1: X(sx), y1: Y(t), x2: X(sy), y2: Y(-t), stroke: 'var(--mute)', 'stroke-dasharray': '4 3' });
+  const th = thDeg * D2R, rs = r.sTh, rt = r.tTh;
+  el(s, 'line', { x1: X(sx), y1: Y(t), x2: X(sy), y2: Y(-t), stroke: 'transparent' });
+  el(s, 'line', { x1: X(r.avg), y1: y0, x2: X(rs), y2: Y(rt), stroke: 'var(--cur)', 'stroke-width': 2 });
+  el(s, 'line', { x1: X(r.avg), y1: y0, x2: X(sx), y2: Y(t), stroke: 'var(--x)', 'stroke-width': 1.2 });
+  // 2θ arc from X to current point (counter-clockwise on screen = decreasing screen angle)
+  const a0 = Math.atan2(t * k, (sx - r.avg) * k), rr = Math.min(40, r.R * k * 0.4);
+  if (rr > 4 && Math.abs(th) > 1e-6) {
+    const a1 = a0 - 2 * th, big = Math.abs(2 * th) > Math.PI ? 1 : 0, sweep = th > 0 ? 0 : 1;
+    el(s, 'path', { d: `M${X(r.avg) + rr * Math.cos(a0)} ${y0 + rr * Math.sin(a0)} A${rr} ${rr} 0 ${big} ${sweep} ${X(r.avg) + rr * Math.cos(a1)} ${y0 + rr * Math.sin(a1)}`, fill: 'none', stroke: 'var(--cur)', 'stroke-width': 1.6 });
+    const am = (a0 + a1) / 2; el(s, 'text', { x: X(r.avg) + (rr + 14) * Math.cos(am) - 8, y: y0 + (rr + 14) * Math.sin(am) + 4, fill: 'var(--cur)' }, '2θ');
+  }
+  pt(r.avg, 0, 'var(--mute)', 'C', -4, 16);
+  pt(sx, t, 'var(--x)', `X(σx, τxy)`);
+  pt(sy, -t, 'var(--x)', `Y(σy, −τxy)`, 6, 14);
+  pt(r.s1, 0, 'var(--p)', 'σ1', 4, -8); pt(r.s2, 0, 'var(--p)', 'σ2', -22, -8);
+  pt(r.avg, -r.R, 'var(--s)', '', 0, 0); pt(r.avg, r.R, 'var(--s)', '', 0, 0);
+  el(s, 'text', { x: X(r.avg) + 6, y: Y(-r.R) - 6, fill: 'var(--s)' }, `τmax = ${f(r.R)}`);
+  pt(rs, rt, 'var(--cur)', `P(σθ, τθ)`, 6, rt > 0 ? 14 : -8);
+  pt(r.sTh90, -rt, 'var(--cur)', `P′`, 6, rt > 0 ? -8 : 14);
+  el(s, 'text', { x: 15, y: H - 10, class: 'm' }, `C = ${f(r.avg)},  R = ${f(r.R)} ${u}.  Principal angle on circle: 2θp = ${f(2 * r.thP1)}°`);
+}
+
+function arrow(g, x1, y1, x2, y2, c, m) { el(g, 'line', { x1, y1, x2, y2, stroke: c, 'stroke-width': 2.2, 'marker-end': `url(#${m})` }); }
+function drawElem(r, thDeg, u) {
+  const s = $('elem'); s.innerHTML = ''; defs(s);
+  const cx = 170, cy = 180, a = 55;
+  // original axes
+  el(s, 'line', { x1: cx - 150, y1: cy, x2: cx + 150, y2: cy, stroke: 'var(--mute)', 'stroke-dasharray': '4 3' });
+  el(s, 'line', { x1: cx, y1: cy + 150, x2: cx, y2: cy - 150, stroke: 'var(--mute)', 'stroke-dasharray': '4 3' });
+  el(s, 'text', { x: cx + 140, y: cy + 16, class: 'm' }, 'x'); el(s, 'text', { x: cx + 6, y: cy - 138, class: 'm' }, 'y');
+  const g = el(s, 'g', { transform: `translate(${cx} ${cy}) rotate(${-thDeg})` });
+  el(g, 'rect', { x: -a, y: -a, width: 2 * a, height: 2 * a, fill: 'var(--panel)', 'fill-opacity': .85, stroke: 'var(--ink)', 'stroke-width': 1.5 });
+  const L = 38, sg = Math.sign(r.sTh) || 1, sg2 = Math.sign(r.sTh90) || 1, tt = Math.sign(r.tTh) || 1;
+  // normal stress on x' faces (out for tension, in for compression)
+  for (const d of [1, -1]) {
+    const x0 = d * a, x1 = x0 + d * L * sg, y0 = d * a, y1 = y0 + d * L * sg2;
+    arrow(g, sg > 0 ? x0 : x1, 0, sg > 0 ? x1 : x0, 0, 'var(--x)', 'aR');
+    arrow(g, 0, sg2 > 0 ? -y0 : -y1, 0, sg2 > 0 ? -y1 : -y0, 'var(--p)', 'aP');
+  }
+  // shear: on +x' face toward +y' (up), -x' face down, +y' face toward -x', -y' face toward +x'
+  const q = 22 * tt;
+  arrow(g, a + 10, 0 + q * .5, a + 10, -q * 1.5, 'var(--s)', 'aS'); arrow(g, -a - 10, -q * .5, -a - 10, q * 1.5, 'var(--s)', 'aS');
+  arrow(g, q * .5, -a - 10, -q * 1.5, -a - 10, 'var(--s)', 'aS'); arrow(g, -q * .5, a + 10, q * 1.5, a + 10, 'var(--s)', 'aS');
+  el(g, 'text', { x: a + L + 6, y: 4, fill: 'var(--x)' }, 'σθ'); el(g, 'text', { x: -8, y: -a - L - 6, fill: 'var(--p)' }, 'σθ+90°');
+  el(g, 'text', { x: a + 14, y: -q * 1.5 - 4, fill: 'var(--s)' }, 'τθ');
+  el(g, 'text', { x: a - 22, y: -6, class: 'm' }, "x′"); el(g, 'text', { x: 6, y: -a + 16, class: 'm' }, "y′");
+  // angle arc
+  if (Math.abs(thDeg) > .01) { const R0 = 70, e = -thDeg * D2R; el(s, 'path', { d: `M${cx + R0} ${cy} A${R0} ${R0} 0 ${Math.abs(thDeg) > 180 ? 1 : 0} ${thDeg > 0 ? 0 : 1} ${cx + R0 * Math.cos(e)} ${cy + R0 * Math.sin(e)}`, fill: 'none', stroke: 'var(--cur)', 'stroke-width': 1.6 }); el(s, 'text', { x: cx + R0 + 6, y: cy - 6, fill: 'var(--cur)' }, `θ = ${f(thDeg, 1)}°`); }
+  el(s, 'text', { x: 10, y: 345 }, `σθ = ${f(r.sTh)} ${u}   σθ+90° = ${f(r.sTh90)} ${u}   τθ = ${f(r.tTh)} ${u}`);
+}
+
+function update(src) {
+  const sx = +$('sx').value, sy = +$('sy').value, t = +$('txy').value;
+  let th = +$('th').value;
+  if (src === 'range') { th = +$('thr').value; $('th').value = th; } else $('thr').value = Math.max(-180, Math.min(180, th));
+  if ([sx, sy, t, th].some(Number.isNaN)) return;
+  const u = $('unit').value, r = stress2D(sx, sy, t, th), lec = $('lec').checked;
+  const rows = [['σ1 (major principal)', f(r.s1) + ' ' + u], ['σ2 (minor principal)', f(r.s2) + ' ' + u],
+    ['θp1 (x → σ1, CCW)', f(wrap(r.thP1)) + '°'], ['θp2 (x → σ2, CCW)', f(wrap(r.thP2)) + '°'],
+    ['τmax in-plane', f(r.tmax) + ' ' + u], ['θs (x → plane of +τmax)', f(wrap(r.thS)) + '°'],
+    ['Average stress (C)', f(r.avg) + ' ' + u], ['Radius R', f(r.R) + ' ' + u],
+    [`σθ at θ = ${f(th, 1)}°`, f(r.sTh) + ' ' + u], [`τθ at θ = ${f(th, 1)}°` + (lec ? ' (slide sign)' : ''), f(lec ? -r.tTh : r.tTh) + ' ' + u],
+    ['σθ+90°', f(r.sTh90) + ' ' + u]];
+  $('res').innerHTML = rows.map(a => `<tr><td>${a[0]}</td><td>${a[1]}</td></tr>`).join('');
+  drawMohr(r, sx, sy, t, th, u); drawElem(r, th, u);
+}
+['sx', 'sy', 'txy', 'th', 'unit', 'lec'].forEach(i => $(i).addEventListener('input', () => update()));
+$('thr').addEventListener('input', () => update('range'));
+const setTh = fn => { const r = stress2D(+$('sx').value, +$('sy').value, +$('txy').value, 0); $('th').value = +f(wrap(fn(r)), 4); update(); };
+$('bp').onclick = () => setTh(r => r.thP1); $('bs').onclick = () => setTh(r => r.thS); $('b0').onclick = () => setTh(() => 0);
+// ---------- Interactive: click/drag on the circle, sweep, validation ----------
+const mEl = $('mohr'); let drag = false;
+function pick(ev) {
+  const pt = mEl.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(mEl.getScreenCTM().inverse()), c = mEl.querySelector('circle');
+  const sx = +$('sx').value, sy = +$('sy').value, t = +$('txy').value;
+  if (![sx, sy, t].every(Number.isFinite) || Math.hypot((sx - sy) / 2, t) < 1e-9) return;
+  const a0 = Math.atan2(t, (sx - sy) / 2), a = Math.atan2(p.y - +c.getAttribute('cy'), p.x - +c.getAttribute('cx'));
+  $('th').value = +f(wrap((a0 - a) / 2 / D2R), 1); update();   // point at angle a0 - 2θ on the circle
+}
+mEl.addEventListener('pointerdown', e => { drag = true; mEl.setPointerCapture(e.pointerId); pick(e); });
+mEl.addEventListener('pointermove', e => { if (drag) pick(e); });
+['pointerup', 'pointercancel'].forEach(n => mEl.addEventListener(n, () => drag = false));
+let raf = null;
+$('play').onclick = () => {
+  if (raf) { cancelAnimationFrame(raf); raf = null; $('play').textContent = 'Sweep θ'; return; }
+  $('play').textContent = 'Stop'; let last = performance.now();
+  const step = n => { $('th').value = +wrap(+$('th').value + (n - last) * 0.03).toFixed(2); last = n; update(); raf = requestAnimationFrame(step); };
+  raf = requestAnimationFrame(step);
+};
+renderValidation('vcases', 'stress', i => { $('sx').value = i.sx; $('sy').value = i.sy; $('txy').value = i.txy; $('th').value = i.th; update(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+update();
+</script>
+</body>
+</html>

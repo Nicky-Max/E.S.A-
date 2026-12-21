@@ -2,8 +2,8 @@
 
 An interactive web application for **EMT 5203 Experimental Stress Analysis**.
 
-- **Live application:** `https://<your-username>.github.io/<repository-name>/`
-- **Source code:** `https://github.com/<your-username>/<repository-name>`
+- **Live application:** `https://nicky-max.github.io/E.S.A-/`
+- **Source code:** `https://github.com/Nicky-Max/E.S.A-`
 
 The application has two calculators, each with its own validation section:
 
